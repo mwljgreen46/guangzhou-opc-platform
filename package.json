@@ -1,0 +1,15 @@
+{
+  "name": "opc-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "广州OPC园区平台 MVP Demo",
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter api dev\" \"pnpm --filter web dev\" \"pnpm --filter mock-mp dev\"",
+    "build": "pnpm --filter shared build && pnpm --filter api build && pnpm --filter web build",
+    "seed": "pnpm --filter api seed",
+    "test": "pnpm --filter api test"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

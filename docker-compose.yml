@@ -1,0 +1,63 @@
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: opc_postgres
+    environment:
+      POSTGRES_USER: opc
+      POSTGRES_PASSWORD: opc_pass_2026
+      POSTGRES_DB: opc_mvp
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opc -d opc_mvp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mock-mp:
+    build:
+      context: ./apps/mock-mp
+      dockerfile: Dockerfile
+    container_name: opc_mock_mp
+    ports:
+      - "3002:3002"
+    environment:
+      PORT: 3002
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: opc_api
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgresql://opc:opc_pass_2026@postgres:5432/opc_mvp
+      JWT_SECRET: opc_jwt_secret_2026_demo
+      MODEL_PLATFORM_BASE_URL: http://mock-mp:3002
+      MODEL_PLATFORM_API_KEY: mock-api-key
+      PORT: 3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-mp:
+        condition: service_started
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: opc_web
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      API_URL: http://api:3001
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:

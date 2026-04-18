@@ -1,0 +1,350 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  mobile       String   @unique
+  email        String?
+  passwordHash String
+  displayName  String
+  status       String   @default("ACTIVE")
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+
+  memberships   Membership[]
+  applications  OpcApplication[]
+  usageRecords  ModelUsageRecord[]
+  tickets       ServiceTicket[]    @relation("SubmitterTickets")
+  assignedTickets ServiceTicket[]  @relation("AssigneeTickets")
+  bookings      ResourceBooking[]
+  signups       ActivitySignup[]
+  walletGrants  WalletLedger[]     @relation("OperatorLedgers")
+}
+
+model District {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  code        String   @unique
+  description String?
+  bannerUrl   String?
+  servicePhone String?
+  createdAt   DateTime @default(now())
+
+  parks            Park[]
+  organizations    Organization[]
+  applications     OpcApplication[]
+  policyPackages   PolicyPackage[]
+  walletAccounts   WalletAccount[]
+  usageRecords     ModelUsageRecord[]
+}
+
+model Park {
+  id          String   @id @default(uuid())
+  districtId  String
+  name        String
+  description String?
+  address     String?
+  createdAt   DateTime @default(now())
+
+  district       District         @relation(fields: [districtId], references: [id])
+  organizations  Organization[]
+  applications   OpcApplication[]
+  policyPackages PolicyPackage[]
+  walletAccounts WalletAccount[]
+  resources      ResourceItem[]
+  activities     Activity[]
+  usageRecords   ModelUsageRecord[]
+}
+
+model Organization {
+  id           String   @id @default(uuid())
+  districtId   String
+  parkId       String?
+  name         String
+  creditCode   String?
+  industryTag  String?
+  stage        String?
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+
+  district     District       @relation(fields: [districtId], references: [id])
+  park         Park?          @relation(fields: [parkId], references: [id])
+  memberships  Membership[]
+  walletAccounts WalletAccount[]
+  usageRecords ModelUsageRecord[]
+  tickets      ServiceTicket[]
+  bookings     ResourceBooking[]
+  signups      ActivitySignup[]
+  applications OpcApplication[]
+}
+
+model Membership {
+  id             String   @id @default(uuid())
+  userId         String
+  organizationId String
+  role           String   @default("ORG_MEMBER")
+  createdAt      DateTime @default(now())
+
+  user         User         @relation(fields: [userId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([userId, organizationId])
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  role      String
+  districtId String?
+  parkId     String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, role, districtId, parkId])
+}
+
+model OpcApplication {
+  id               String   @id @default(uuid())
+  applicantUserId  String
+  organizationId   String?
+  districtId       String
+  parkId           String?
+  organizationName String
+  projectDesc      String?
+  needTags         Json?
+  status           String   @default("SUBMITTED")
+  reviewComment    String?
+  reviewerUserId   String?
+  submittedAt      DateTime @default(now())
+  reviewedAt       DateTime?
+  createdAt        DateTime @default(now())
+
+  applicant  User         @relation(fields: [applicantUserId], references: [id])
+  district   District     @relation(fields: [districtId], references: [id])
+  park       Park?        @relation(fields: [parkId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+}
+
+model PolicyPackage {
+  id          String   @id @default(uuid())
+  districtId  String
+  parkId      String?
+  name        String
+  summary     String?
+  benefitJson Json?
+  tags        String[]
+  validFrom   DateTime?
+  validTo     DateTime?
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+
+  district District @relation(fields: [districtId], references: [id])
+  park     Park?    @relation(fields: [parkId], references: [id])
+}
+
+model WalletAccount {
+  id              String   @id @default(uuid())
+  ownerType       String
+  ownerId         String
+  districtId      String?
+  parkId          String?
+  availableTokens BigInt   @default(0)
+  frozenTokens    BigInt   @default(0)
+  expiringTokens  BigInt   @default(0)
+  updatedAt       DateTime @updatedAt
+
+  district District?     @relation(fields: [districtId], references: [id])
+  park     Park?         @relation(fields: [parkId], references: [id])
+  org      Organization? @relation(fields: [ownerId], references: [id], map: "wallet_org_fk")
+  ledgers  WalletLedger[]
+}
+
+model WalletLedger {
+  id              String   @id @default(uuid())
+  walletAccountId String
+  bizType         String
+  amount          BigInt
+  sourceType      String
+  sourceId        String?
+  traceId         String?
+  expiresAt       DateTime?
+  remark          String?
+  operatorUserId  String?
+  createdAt       DateTime @default(now())
+
+  walletAccount WalletAccount @relation(fields: [walletAccountId], references: [id])
+  operator      User?         @relation("OperatorLedgers", fields: [operatorUserId], references: [id])
+}
+
+model ModelCatalogCache {
+  id              String   @id @default(uuid())
+  key             String   @unique
+  name            String
+  description     String?
+  contextWindow   Int?
+  pricePer1kTokens Float?
+  tags            String[]
+  status          String   @default("ACTIVE")
+  updatedAt       DateTime @updatedAt
+}
+
+model SkillCatalogCache {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  name        String
+  description String?
+  inputFields Json?
+  isWhitelisted Boolean @default(false)
+  status      String   @default("ACTIVE")
+  updatedAt   DateTime @updatedAt
+}
+
+model ModelUsageRecord {
+  id             String   @id @default(uuid())
+  requestId      String   @unique
+  traceId        String
+  userId         String
+  organizationId String?
+  districtId     String?
+  parkId         String?
+  invokeType     String
+  targetKey      String
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  totalTokens    Int      @default(0)
+  status         String   @default("PENDING")
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id])
+  district     District?     @relation(fields: [districtId], references: [id])
+  park         Park?         @relation(fields: [parkId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+}
+
+model ServiceItem {
+  id          String   @id @default(uuid())
+  name        String
+  category    String
+  description String?
+  sla         String?
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+
+  tickets ServiceTicket[]
+}
+
+model ServiceTicket {
+  id              String   @id @default(uuid())
+  ticketNo        String   @unique
+  organizationId  String
+  submitterUserId String
+  serviceItemId   String
+  title           String
+  content         String
+  priority        String   @default("MEDIUM")
+  status          String   @default("NEW")
+  assigneeUserId  String?
+  closeComment    String?
+  rating          Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  submitter    User          @relation("SubmitterTickets", fields: [submitterUserId], references: [id])
+  serviceItem  ServiceItem   @relation(fields: [serviceItemId], references: [id])
+  assignee     User?         @relation("AssigneeTickets", fields: [assigneeUserId], references: [id])
+  comments     TicketComment[]
+}
+
+model TicketComment {
+  id        String   @id @default(uuid())
+  ticketId  String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  ticket ServiceTicket @relation(fields: [ticketId], references: [id])
+}
+
+model ResourceItem {
+  id          String   @id @default(uuid())
+  parkId      String
+  name        String
+  category    String
+  location    String?
+  capacity    Int?
+  openHours   String?
+  description String?
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+
+  park     Park              @relation(fields: [parkId], references: [id])
+  bookings ResourceBooking[]
+}
+
+model ResourceBooking {
+  id             String   @id @default(uuid())
+  resourceId     String
+  organizationId String
+  bookerUserId   String
+  startTime      DateTime
+  endTime        DateTime
+  status         String   @default("BOOKED")
+  remark         String?
+  createdAt      DateTime @default(now())
+
+  resource     ResourceItem @relation(fields: [resourceId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+  booker       User         @relation(fields: [bookerUserId], references: [id])
+}
+
+model Activity {
+  id          String   @id @default(uuid())
+  parkId      String
+  title       String
+  category    String
+  description String?
+  location    String?
+  startTime   DateTime
+  endTime     DateTime
+  maxSignups  Int      @default(50)
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+
+  park    Park             @relation(fields: [parkId], references: [id])
+  signups ActivitySignup[]
+}
+
+model ActivitySignup {
+  id             String   @id @default(uuid())
+  activityId     String
+  userId         String
+  organizationId String
+  status         String   @default("REGISTERED")
+  createdAt      DateTime @default(now())
+
+  activity     Activity     @relation(fields: [activityId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([activityId, userId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String
+  resource   String
+  resourceId String?
+  detail     Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+}
